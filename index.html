@@ -10,7 +10,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<script src="config.js?v=202611190955"></script>
+<script src="config.js?v=202611301545"></script>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; font-family: 'Noto Sans KR', sans-serif; background: #f2efe6; height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; user-select: none; }
@@ -141,10 +141,10 @@
       <div class="step" id="stepId" style="display:none">
       <div class="agreed"><span>✓ 이용 수칙에 동의했습니다</span><button onclick="setAgreed(false)">수칙 다시 보기</button></div>
       <div class="idbox">
-        <div class="sub-h"><h2>2. 본인 확인</h2><span class="hint" id="idHint">락커 키에 적힌 번호 4자리를 입력해 주세요</span></div>
+        <div class="sub-h"><h2>2. 본인 확인</h2><span class="hint" id="idHint">휴대폰 번호 뒤 4자리를 입력해 주세요</span></div>
         <div class="seg" id="idType">
-          <button data-t="락커" class="on">락커번호</button>
-          <button data-t="휴대폰">휴대폰 뒤 4자리</button>
+          <button data-t="휴대폰" class="on">휴대폰 뒤 4자리</button>
+          <button data-t="락커">락커번호</button>
         </div>
         <!-- 태블릿 기본 키보드가 뜨지 않도록 readonly — 아래 숫자 키패드로 입력 -->
         <input type="text" id="id4" placeholder="0000" readonly inputmode="none" autocomplete="off" aria-label="번호 4자리">
@@ -176,7 +176,7 @@
   <div id="toast"></div>
 
 <script>
-var st = null, stAt = 0, selBay = 0, selSec = DUR_DEFAULT, idType = '락커', busy = false;
+var st = null, stAt = 0, selBay = 0, selSec = DUR_DEFAULT, idType = ID_DEFAULT, busy = false;
 var announced = {}, prevRem = {}, fails = 0, direct = true;
 
 /* ---------- 본인 확인 방식 ---------- */
@@ -187,6 +187,7 @@ function setIdType(t) {
   document.getElementById('idHint').textContent = HINT[t];
 }
 document.querySelectorAll('#idType button').forEach(function (b) { b.onclick = function () { setIdType(b.dataset.t); }; });
+setIdType(ID_DEFAULT);
 
 /* ---------- 이용 시간 버튼 ---------- */
 function drawMins() {
@@ -386,7 +387,7 @@ function okShow(big, sub) {
   okT = setTimeout(okClose, DONE_SECONDS * 1000);
   document.getElementById('ok').onclick = okClose;   // 화면을 누르면 바로 닫힘
 }
-function reset() { setAgreed(false); document.getElementById('id4').value = ''; setIdType('락커'); selSec = DUR_DEFAULT; drawMins(); busy = false; poll(); }
+function reset() { setAgreed(false); document.getElementById('id4').value = ''; setIdType(ID_DEFAULT); selSec = DUR_DEFAULT; drawMins(); busy = false; poll(); }
 function err(t) { clearTimeout(okT); document.getElementById('ok').style.display = 'none'; busy = false; toast(t || '통신 오류 — 다시 시도해 주세요.'); poll(); }
 
 function submit() {
