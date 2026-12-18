@@ -12,6 +12,10 @@ $LOCK_WHEN_OFFLINE = $false  # 인터넷이 끊겼을 때도 잠글지 ($false =
 $STAFF_PIN         = '0000'  # 직원 비밀번호 — 잠금 화면 오른쪽 아래 [직원] 또는 타이머 닫기 때 사용. 꼭 바꾸세요
 $STAFF_UNLOCK_MIN  = 30      # 직원이 잠금을 풀면 몇 분 동안 풀어 둘지
 $LOCK_SNOW         = $true   # 잠금 화면에 눈 내리는 효과 (PC가 버벅이면 $false)
+$LOCK_THEME        = 'christmas'   # 잠금 화면 테마: 'christmas' / 'newyear'
+$NY_YEAR           = '2027 정미년'
+$NY_GREETING       = '새해 복 많이 받으세요'   # '복' 글자는 붉게 크게
+$NY_SUB            = '원하시는 모든 일 이루시고 건강한 한 해 되시길 바랍니다'
 $SANTA_SEC         = 45      # 산타 썰매가 몇 초마다 한 번 하늘을 지나갈지 (0 = 산타 끔)
 
 # 작은 타이머 창 (체크인 후)
@@ -205,7 +209,7 @@ public class BayLockPanel : Panel {
   const double FLY = 15000;
   bool SantaAt(out float x, out float y, out float ang) {
     x = y = ang = 0;
-    if (SantaSec <= 0 || Width < 10) return false;
+    if (SantaSec <= 0 || Width < 10 || Season == "newyear") return false;
     double period = Math.Max(FLY + 2000, SantaSec * 1000.0);
     double t = (Ms - 4000) % period;                  // 켜고 4초 뒤 첫 비행
     if (Ms < 4000 || t > FLY) return false;
@@ -443,9 +447,244 @@ public class BayLockPanel : Panel {
     using (Pen p = new Pen(Color.FromArgb((int)(200 * pulse), 255, 250, 220), 1.5f * s)) g.DrawPolygon(p, star);
   }
 
+  // ===================== 새해 테마 (정미년: 한지 배경 · 겹산 · 붉은 해 · 소나무 · 붉은 양 · 복주머니 · 매화 꽃잎) =====================
+  public string Season = "christmas";      // "christmas" / "newyear"
+  public string YearText = "2027 정미년";
+  public string Greeting = "새해 복 많이 받으세요";
+  public string GreetingSub = "원하시는 모든 일 이루시고 건강한 한 해 되시길 바랍니다";
+  System.Drawing.Text.PrivateFontCollection pfc; FontFamily brushFam; string brushPath = "";
+  Bitmap nyBg; string nyKey = "";
+
+  public void SetBrushFont(string path) {
+    try {
+      if (string.IsNullOrEmpty(path) || path == brushPath || !System.IO.File.Exists(path)) return;
+      pfc = new System.Drawing.Text.PrivateFontCollection(); pfc.AddFontFile(path);
+      brushFam = pfc.Families[0]; brushPath = path;
+    } catch { brushFam = null; }
+  }
+  Font Brush(float px) {
+    if (brushFam == null) { try { brushFam = new FontFamily("Nanum Brush Script"); } catch { } }   // 설치된 붓글씨 폰트가 있으면 사용
+    if (brushFam != null) return new Font(brushFam, Math.Max(6f, px), FontStyle.Regular, GraphicsUnit.Pixel);
+    return F(px * 0.8f, true);
+  }
+
+  // 전통 구름: 원 여러 개를 겹쳐 테두리만 바깥에 남김
+  static void Cloud(Graphics g, float x, float y, float k, int alpha) {
+    float[,] c = { { 0, 0, 44 }, { 46, -16, 54 }, { 100, -4, 46 }, { 146, 6, 34 }, { 60, 18, 40 }, { -40, 10, 30 } };
+    using (Pen p = new Pen(Color.FromArgb(alpha, 112, 150, 140), 6 * k))
+      for (int i = 0; i < c.GetLength(0); i++) g.DrawEllipse(p, x + (c[i, 0] - c[i, 2]) * k, y + (c[i, 1] - c[i, 2]) * k, c[i, 2] * 2 * k, c[i, 2] * 2 * k);
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(alpha, 252, 248, 238)))
+      for (int i = 0; i < c.GetLength(0); i++) g.FillEllipse(b, x + (c[i, 0] - c[i, 2]) * k, y + (c[i, 1] - c[i, 2]) * k, c[i, 2] * 2 * k, c[i, 2] * 2 * k);
+    using (Pen p = new Pen(Color.FromArgb(alpha * 2 / 3, 112, 150, 140), 3 * k)) {   // 안쪽 소용돌이
+      g.DrawArc(p, x + 22 * k, y - 40 * k, 50 * k, 50 * k, 200, 250);
+      g.DrawArc(p, x + 34 * k, y - 28 * k, 26 * k, 26 * k, 200, 250);
+    }
+  }
+
+  static GraphicsPath Ridge(int W, int H, float s, float hBase, float amp, float freq, float ph, float rise) {
+    GraphicsPath p = new GraphicsPath(); int n = 60;
+    PointF[] pts = new PointF[n + 3];
+    for (int i = 0; i <= n; i++) {
+      float x = W * i / (float)n, u = (float)i / n;
+      float y = H - hBase * s * (0.55f + rise * u) - amp * s * (float)(Math.Sin(u * freq + ph) * 0.7 + Math.Sin(u * freq * 2.3 + ph * 1.7) * 0.3);
+      pts[i] = new PointF(x, y);
+    }
+    pts[n + 1] = new PointF(W, H); pts[n + 2] = new PointF(0, H);
+    p.AddCurve(pts, 0, n, 0.5f); p.AddLine(W, pts[n].Y, W, H); p.AddLine(W, H, 0, H); p.CloseFigure();
+    return p;
+  }
+
+  void BuildNewYearBg(int W, int H, float s) {
+    string key = W + "x" + H;
+    if (nyBg != null && nyKey == key) return;
+    if (nyBg != null) nyBg.Dispose();
+    nyBg = new Bitmap(Math.Max(1, W), Math.Max(1, H)); nyKey = key;
+    using (Graphics g = Graphics.FromImage(nyBg)) {
+      g.SmoothingMode = SmoothingMode.AntiAlias;
+      using (LinearGradientBrush b = new LinearGradientBrush(new Rectangle(0, 0, W, H), Color.FromArgb(246, 239, 224), Color.FromArgb(234, 222, 198), 90f)) g.FillRectangle(b, 0, 0, W, H);
+      Random r = new Random(5);                                                     // 한지 결
+      for (int i = 0; i < 900; i++) using (SolidBrush b = new SolidBrush(Color.FromArgb(10 + r.Next(18), 150, 120, 80))) {
+        float x = (float)r.NextDouble() * W, y = (float)r.NextDouble() * H, w2 = (2 + (float)r.NextDouble() * 10) * s;
+        g.FillEllipse(b, x, y, w2, w2 * 0.35f);
+      }
+      // 붉은 해
+      float sx = 0.79f * W, sy = H - 470 * s, sr = 150 * s;
+      for (int k = 5; k >= 1; k--) using (SolidBrush b = new SolidBrush(Color.FromArgb(14, 230, 90, 50))) g.FillEllipse(b, sx - sr - k * 22 * s, sy - sr - k * 22 * s, (sr + k * 22 * s) * 2, (sr + k * 22 * s) * 2);
+      using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(sx - sr, sy - sr, sr * 2, sr * 2), Color.FromArgb(232, 92, 58), Color.FromArgb(200, 52, 38), 90f)) g.FillEllipse(b, sx - sr, sy - sr, sr * 2, sr * 2);
+      Cloud(g, 0.60f * W, H - 560 * s, 1.0f * s, 235);
+      // 겹산 (먼 산 → 가까운 산)
+      Color[] mc = { Color.FromArgb(188, 208, 195), Color.FromArgb(140, 176, 160), Color.FromArgb(92, 138, 124), Color.FromArgb(52, 98, 88) };
+      float[] hb = { 430, 330, 235, 140 }, am = { 46, 40, 30, 22 }, fq = { 7f, 5.2f, 8.5f, 6f }, ph = { 0.4f, 2.1f, 1.2f, 3.3f };
+      for (int i = 0; i < 4; i++) using (GraphicsPath p = Ridge(W, H, s, hb[i], am[i], fq[i], ph[i], 0.55f)) {
+        RectangleF bb = p.GetBounds();
+        using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(bb.X, bb.Y - 1, bb.Width, bb.Height + 2), mc[i], Color.FromArgb(Math.Min(255, mc[i].R + 50), Math.Min(255, mc[i].G + 45), Math.Min(255, mc[i].B + 40)), 90f)) g.FillPath(b, p);
+        if (i == 1) Cloud(g, 0.50f * W, H - 290 * s, 0.75f * s, 225);
+      }
+      // 소나무 (오른쪽)
+      float tx = 0.935f * W, ty = H - 40 * s;
+      using (Pen p = new Pen(Color.FromArgb(96, 64, 44), 22 * s)) { p.StartCap = LineCap.Round; p.EndCap = LineCap.Round; g.DrawBezier(p, tx, ty, tx - 10 * s, ty - 160 * s, tx - 70 * s, ty - 260 * s, tx - 40 * s, ty - 420 * s); }
+      using (Pen p = new Pen(Color.FromArgb(96, 64, 44), 9 * s)) { p.StartCap = LineCap.Round; p.EndCap = LineCap.Round;
+        g.DrawBezier(p, tx - 30 * s, ty - 250 * s, tx - 80 * s, ty - 280 * s, tx - 140 * s, ty - 290 * s, tx - 190 * s, ty - 320 * s);
+        g.DrawBezier(p, tx - 45 * s, ty - 340 * s, tx, ty - 370 * s, tx + 40 * s, ty - 380 * s, tx + 80 * s, ty - 410 * s); }
+      float[,] pine = { { -40, -430, 120, 46 }, { -190, -330, 110, 40 }, { 70, -420, 100, 38 }, { -120, -380, 90, 34 }, { -10, -480, 80, 30 } };
+      for (int i = 0; i < pine.GetLength(0); i++) {
+        float cx = tx + pine[i, 0] * s, cy = ty + pine[i, 1] * s, w = pine[i, 2] * s, h = pine[i, 3] * s;
+        using (SolidBrush b = new SolidBrush(Color.FromArgb(36, 78, 60))) g.FillEllipse(b, cx - w, cy - h * 0.6f, w * 2, h * 1.2f);
+        using (SolidBrush b = new SolidBrush(Color.FromArgb(70, 120, 92))) g.FillEllipse(b, cx - w * 0.85f, cy - h * 0.6f, w * 1.7f, h * 0.6f);
+      }
+    }
+  }
+
+  // 붉은 양 (정미년) — 10초마다: 고개 숙여 풀 뜯기 → 고개 들고 오물오물 씹기 → 쉬기 (가끔 눈 깜빡)
+  void DrawSheepAnim(Graphics g, float x, float y, float k) {
+    double t = Ms / 1000.0, p = t % 10.0;
+    float ang = 0, chew = 0, grassLen = 0;
+    Func<double, double> ease = delegate(double u) { u = Math.Max(0, Math.Min(1, u)); return u * u * (3 - 2 * u); };
+    if (p < 0.8) ang = (float)(-55 * ease(p / 0.8));
+    else if (p < 2.6) ang = (float)(-55 + 4 * Math.Sin(p * 14));                       // 풀 뜯기 (톡톡)
+    else if (p < 3.3) { ang = (float)(-55 * (1 - ease((p - 2.6) / 0.7))); grassLen = 1; }
+    else if (p < 7.0) { chew = (float)((Math.Sin(p * 10) + 1) / 2); grassLen = (float)(1 - (p - 3.3) / 3.7); }   // 오물오물
+    bool blink = (p > 7.6 && p < 7.75) || (p > 9.1 && p < 9.25);
+    float breath = 1 + 0.015f * (float)Math.Sin(t * 2.2);
+
+    // 풀 (발 앞, 뜯는 자리)
+    using (Pen gp = new Pen(Color.FromArgb(118, 176, 92), 4 * k)) {
+      gp.StartCap = LineCap.Round; gp.EndCap = LineCap.Round;
+      float gx = x - 128 * k, gy = y + 62 * k;
+      for (int i = 0; i < 7; i++) { float dx = (i - 3) * 9 * k, sway = (float)Math.Sin(t * 1.8 + i) * 3 * k;
+        g.DrawBezier(gp, gx + dx, gy, gx + dx, gy - 12 * k, gx + dx * 1.4f + sway, gy - 20 * k, gx + dx * 1.7f + sway, gy - (22 + (i % 3) * 6) * k); }
+      gx = x + 110 * k; gy = y + 64 * k;
+      for (int i = 0; i < 5; i++) { float dx = (i - 2) * 9 * k, sway = (float)Math.Sin(t * 1.6 + i * 2) * 3 * k;
+        g.DrawBezier(gp, gx + dx, gy, gx + dx, gy - 10 * k, gx + dx * 1.3f + sway, gy - 16 * k, gx + dx * 1.6f + sway, gy - (18 + (i % 2) * 6) * k); }
+    }
+    using (SolidBrush sh = new SolidBrush(Color.FromArgb(50, 30, 50, 40))) g.FillEllipse(sh, x - 90 * k, y + 52 * k, 190 * k, 22 * k);
+    using (Pen lp = new Pen(Color.FromArgb(70, 50, 45), 9 * k)) { lp.StartCap = LineCap.Round; lp.EndCap = LineCap.Round;
+      g.DrawLine(lp, x - 50 * k, y + 20 * k, x - 52 * k, y + 60 * k); g.DrawLine(lp, x - 20 * k, y + 24 * k, x - 18 * k, y + 62 * k);
+      g.DrawLine(lp, x + 30 * k, y + 24 * k, x + 32 * k, y + 62 * k); g.DrawLine(lp, x + 58 * k, y + 20 * k, x + 60 * k, y + 60 * k); }
+    // 몸 (숨쉬듯 살짝)
+    GraphicsState st0 = g.Save();
+    g.TranslateTransform(x, y + 40 * k); g.ScaleTransform(1, breath); g.TranslateTransform(-x, -(y + 40 * k));
+    float[,] wool = { { 0, 0, 52 }, { -48, 6, 38 }, { 48, 6, 38 }, { -26, -30, 36 }, { 26, -30, 36 }, { -60, -18, 28 }, { 64, -14, 28 }, { 0, 26, 40 } };
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(170, 34, 30)))
+      for (int i = 0; i < wool.GetLength(0); i++) g.FillEllipse(b, x + (wool[i, 0] - wool[i, 2] - 3) * k, y + (wool[i, 1] - wool[i, 2] + 3) * k, wool[i, 2] * 2 * k, wool[i, 2] * 2 * k);
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(206, 52, 42)))
+      for (int i = 0; i < wool.GetLength(0); i++) g.FillEllipse(b, x + (wool[i, 0] - wool[i, 2]) * k, y + (wool[i, 1] - wool[i, 2]) * k, wool[i, 2] * 2 * k, wool[i, 2] * 2 * k);
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(90, 255, 200, 180)))
+      for (int i = 3; i < 5; i++) g.FillEllipse(b, x + (wool[i, 0] - 14) * k, y + (wool[i, 1] - 18) * k, 24 * k, 14 * k);
+    g.Restore(st0);
+    // 머리 (목을 중심으로 숙였다 들었다, 왼쪽을 봄)
+    float hx = x - 92 * k, hy = y - 34 * k, pvx = x - 40 * k, pvy = y - 5 * k;
+    GraphicsState st = g.Save();
+    g.TranslateTransform(pvx, pvy); g.RotateTransform(ang); g.TranslateTransform(-pvx, -pvy);
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(206, 52, 42))) g.FillEllipse(b, hx - 8 * k, hy - 34 * k, 52 * k, 34 * k);
+    float jaw = chew * 3 * k;                                                     // 씹을 때 아래턱이 내려감
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(246, 228, 204))) {
+      g.FillEllipse(b, hx - 18 * k, hy - 18 * k, 56 * k, 50 * k);
+      g.FillEllipse(b, hx - 12 * k + (float)Math.Sin(t * 10) * chew * 2 * k, hy + 14 * k + jaw, 40 * k, 20 * k);
+    }
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(206, 52, 42))) g.FillEllipse(b, hx - 4 * k, hy - 36 * k, 40 * k, 26 * k);
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(230, 196, 170))) g.FillEllipse(b, hx + 28 * k, hy - 8 * k + (float)Math.Sin(t * 3) * 1.5f * k, 30 * k, 14 * k);
+    using (Pen hp = new Pen(Color.FromArgb(150, 110, 70), 6 * k)) { hp.StartCap = LineCap.Round; g.DrawArc(hp, hx + 18 * k, hy - 30 * k, 30 * k, 30 * k, 180, 260); }
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(50, 36, 30))) {
+      if (blink) { using (Pen ep = new Pen(Color.FromArgb(50, 36, 30), 2.5f * k)) { g.DrawLine(ep, hx - 2 * k, hy + 7 * k, hx + 5 * k, hy + 7 * k); g.DrawLine(ep, hx + 16 * k, hy + 7 * k, hx + 23 * k, hy + 7 * k); } }
+      else { g.FillEllipse(b, hx - 2 * k, hy + 2 * k, 7 * k, 9 * k); g.FillEllipse(b, hx + 16 * k, hy + 2 * k, 7 * k, 9 * k); }
+    }
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(120, 240, 120, 120))) { g.FillEllipse(b, hx - 12 * k, hy + 14 * k, 12 * k, 7 * k); g.FillEllipse(b, hx + 22 * k, hy + 14 * k, 12 * k, 7 * k); }
+    // 입: 씹을 때 오물오물 + 입에 문 풀
+    float mx = hx + 6 * k + (float)Math.Sin(t * 10) * chew * 2 * k, my = hy + 22 * k + jaw * 0.6f;
+    if (grassLen > 0.02f) using (Pen gp = new Pen(Color.FromArgb(88, 150, 70), 3.5f * k)) {
+      gp.StartCap = LineCap.Round; gp.EndCap = LineCap.Round;
+      float L = 26 * k * grassLen, wig = (float)Math.Sin(t * 10) * chew * 4 * k;
+      g.DrawLine(gp, mx, my, mx - L, my + 6 * k + wig);
+      g.DrawLine(gp, mx, my, mx - L * 0.8f, my - 4 * k - wig * 0.6f);
+      g.DrawLine(gp, mx + 2 * k, my, mx - L * 0.6f, my + 12 * k + wig * 0.4f);
+    }
+    if (chew > 0.05f || grassLen > 0.02f) using (SolidBrush b = new SolidBrush(Color.FromArgb(150, 80, 70))) g.FillEllipse(b, mx - 4 * k, my - 3 * k, 12 * k, (3 + chew * 5) * k);
+    else using (Pen mp = new Pen(Color.FromArgb(120, 80, 60), 2.5f * k)) g.DrawArc(mp, hx + 4 * k, hy + 16 * k, 12 * k, 8 * k, 20, 140);
+    g.Restore(st);
+  }
+
+  // 복주머니 (흔들림)
+  void DrawPouch(Graphics g, float s, int W) {
+    double t = Ms / 1000.0; float ang = (float)(Math.Sin(t * 1.4) * 5);
+    float px = W - 170 * s, py = 0;
+    GraphicsState st = g.Save();
+    g.TranslateTransform(px, py); g.RotateTransform(ang); g.ScaleTransform(s, s);
+    using (Pen p = new Pen(Color.FromArgb(190, 40, 34), 3)) g.DrawLine(p, 0, 0, 0, 150);
+    using (GraphicsPath bag = new GraphicsPath()) {
+      bag.AddBezier(-26, 190, -90, 210, -96, 300, -60, 330);
+      bag.AddBezier(-60, 330, -30, 352, 30, 352, 60, 330);
+      bag.AddBezier(60, 330, 96, 300, 90, 210, 26, 190);
+      bag.CloseFigure();
+      using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(-96, 186, 192, 168), Color.FromArgb(222, 58, 46), Color.FromArgb(168, 30, 30), 90f)) g.FillPath(b, bag);
+    }
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(222, 58, 46))) g.FillPolygon(b, new PointF[] { new PointF(-26, 192), new PointF(-40, 160), new PointF(40, 160), new PointF(26, 192) });
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(214, 170, 72))) { g.FillRectangle(b, -30, 182, 60, 12); g.FillEllipse(b, -12, 140, 24, 24); }
+    using (Pen p = new Pen(Color.FromArgb(214, 170, 72), 3)) { g.DrawEllipse(p, -34, 128, 28, 22); g.DrawEllipse(p, 6, 128, 28, 22); }
+    using (SolidBrush b = new SolidBrush(Color.FromArgb(245, 214, 130))) g.FillEllipse(b, -34, 236, 68, 68);
+    using (Font f = F(46, true)) using (SolidBrush b = new SolidBrush(Color.FromArgb(180, 36, 30))) {
+      StringFormat sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
+      g.DrawString("福", f, b, new RectangleF(-34, 238, 68, 68), sf);
+    }
+    using (Pen p = new Pen(Color.FromArgb(214, 170, 72), 2.5f)) for (int i = -3; i <= 3; i++) g.DrawLine(p, i * 3, 350, i * 5, 400);   // 술
+    g.Restore(st);
+  }
+
+  void PaintNewYear(Graphics g, int W, int H, float s) {
+    BuildNewYearBg(W, H, s); g.DrawImageUnscaled(nyBg, 0, 0);
+    g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+    double t = Ms / 1000.0;
+    // 흘러가는 구름
+    float cw = W + 600 * s;
+    Cloud(g, (float)((t * 18 * s) % cw) - 300 * s, 250 * s, 0.75f * s, 200);
+    Cloud(g, (float)((t * 11 * s + cw * 0.55) % cw) - 300 * s, 380 * s, 0.6f * s, 170);
+    // 매화 꽃잎
+    if (Snow) for (int i = 0; i < 46; i++) {
+      float px2 = fx[i] * W, py2 = fy[i] * H, z = (fs[i] + 5) * s * 1.3f, a = (float)((t * 60 + i * 47) % 360);
+      GraphicsState st = g.Save(); g.TranslateTransform(px2, py2); g.RotateTransform(a);
+      using (SolidBrush b = new SolidBrush(Color.FromArgb((int)(fa[i] * 0.85f), 236, 140, 160))) g.FillEllipse(b, -z, -z * 0.45f, z * 2, z * 0.9f);
+      g.Restore(st);
+    }
+    DrawSheepAnim(g, 0.70f * W, H - 150 * s, 1.15f * s);
+    DrawPouch(g, s, W);
+    // 새해 인사 (오른쪽 위)
+    StringFormat ty = StringFormat.GenericTypographic;
+    float gx = 0.50f * W, gy = 70 * s;
+    using (Font f = F(28 * s, true)) using (SolidBrush b = new SolidBrush(Color.FromArgb(166, 120, 46))) g.DrawString(YearText, f, b, gx + 6 * s, gy);
+    // 붓글씨 인사 — 오른쪽 복주머니 앞까지 들어가게 크기 자동 조절, '복'만 붉게 크게
+    string[] parts = Greeting.Split(' ');
+    float avail = W - 300 * s - gx, bsz = 118 * s, k = 1f;
+    for (int pass = 0; pass < 2; pass++) {
+      float tw = 0;
+      using (Font f = Brush(bsz * k)) using (Font fb = Brush(bsz * k * 1.3f))
+        foreach (string part in parts) { bool fu = part == "복" || part == "福"; tw += g.MeasureString(part, fu ? fb : f, 4000, ty).Width + 22 * s * k; }
+      if (tw > avail) k *= avail / tw; else break;
+    }
+    float x = gx, y = gy + 40 * s;
+    using (Font f = Brush(bsz * k)) using (Font fb = Brush(bsz * k * 1.3f)) {
+      foreach (string part in parts) {
+        bool fu = part == "복" || part == "福";
+        Font ff = fu ? fb : f;
+        using (SolidBrush b = new SolidBrush(fu ? Color.FromArgb(196, 40, 32) : Color.FromArgb(40, 34, 30)))
+          g.DrawString(part, ff, b, x, fu ? y - bsz * k * 0.22f : y, ty);
+        x += g.MeasureString(part, ff, 4000, ty).Width + 22 * s * k;
+      }
+    }
+    using (Font f = F(24 * s, false)) using (SolidBrush b = new SolidBrush(Color.FromArgb(110, 96, 80))) g.DrawString(GreetingSub, f, b, gx + 6 * s, gy + 190 * s);
+    // 체크인 안내 (왼쪽)
+    float left = 130 * s, textW = 0.5f * W;
+    Color msg = Theme == "held" ? Color.FromArgb(40, 84, 140) : (Theme == "none" ? Color.FromArgb(110, 100, 90) : Color.FromArgb(178, 44, 36));
+    using (Font f = F(30 * s, true)) using (SolidBrush b = new SolidBrush(Color.FromArgb(160, 120, 50))) g.DrawString(Brand, f, b, left, 230 * s);
+    using (Font f = F(150 * s, true)) using (SolidBrush b = new SolidBrush(Color.FromArgb(40, 36, 32))) g.DrawString(Title, f, b, new RectangleF(left - 8 * s, 280 * s, textW, 210 * s));
+    using (Font f = F(60 * s, true)) using (SolidBrush b = new SolidBrush(msg)) g.DrawString(Message, f, b, new RectangleF(left, 500 * s, textW, 200 * s));
+    using (Font f = F(30 * s, false)) using (SolidBrush b = new SolidBrush(Color.FromArgb(96, 86, 72))) g.DrawString(Sub, f, b, new RectangleF(left, 720 * s, textW, 110 * s));
+    using (Font f = F(20 * s, true)) using (SolidBrush b = new SolidBrush(Color.FromArgb(150, 230, 236, 226))) g.DrawString("직원", f, b, W - 110 * s, H - 60 * s);
+  }
+
   protected override void OnPaint(PaintEventArgs e) {
     int W = Width, H = Height; if (W < 10 || H < 10) return;
     float s = H / 1080f; Graphics g = e.Graphics;
+    if (Season == "newyear") { PaintNewYear(g, W, H, s); return; }
     BuildBg(W, H); g.DrawImageUnscaled(bg, 0, 0);
     g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
     Color top, bot, acc; Palette(out top, out bot, out acc);
@@ -576,6 +815,18 @@ $form.Location = $script:smallLoc
 
 # 두 가지 화면: 잠금(전체) / 작은 타이머
 $pLock = New-Object BayLockPanel;  $pLock.Dock = 'Fill';  $pLock.Visible = $false; $pLock.Snow = $LOCK_SNOW; $pLock.SantaSec = $SANTA_SEC
+$pLock.Season = $LOCK_THEME; $pLock.YearText = $NY_YEAR; $pLock.Greeting = $NY_GREETING; $pLock.GreetingSub = $NY_SUB
+# 새해 테마 붓글씨 글꼴: 폴더에 없으면 온라인(pc 폴더)에서 한 번 받아 둠 — 윈도우에 설치하지 않음
+$brushFont = Join-Path $PSScriptRoot 'NanumBrushScript-Regular.ttf'
+if ($LOCK_THEME -eq 'newyear' -and -not (Test-Path $brushFont) -and $UPDATE_BASE) {
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $rq = [Net.HttpWebRequest]::Create($UPDATE_BASE + 'NanumBrushScript-Regular.ttf'); $rq.Timeout = 20000; $rq.ReadWriteTimeout = 20000
+    $rs = $rq.GetResponse(); $fs = [IO.File]::Create($brushFont + '.tmp'); $rs.GetResponseStream().CopyTo($fs); $fs.Close(); $rs.Close()
+    Move-Item ($brushFont + '.tmp') $brushFont -Force
+  } catch { try { Remove-Item ($brushFont + '.tmp') -Force -ErrorAction SilentlyContinue } catch {} }
+}
+if (Test-Path $brushFont) { $pLock.SetBrushFont($brushFont) }
 $pSmall = New-Object System.Windows.Forms.Panel; $pSmall.Dock = 'Fill'; $pSmall.BackColor = Rgb '#0e3b24'
 $form.Controls.Add($pLock); $form.Controls.Add($pSmall)
 

@@ -7,10 +7,16 @@
 $STAFF_PIN         = '0000'  # 직원 비밀번호 — ※ 이 파일은 주소를 아는 사람은 볼 수 있음. 걱정되면 이 줄을 지우고 PC마다 '로컬설정.ps1' 에 적기
 $STAFF_UNLOCK_MIN  = 30      # 직원이 잠금을 풀면 몇 분 동안 풀어 둘지
 
+# 잠금 화면 테마 — 'christmas' 또는 'newyear' 로 바꾸면 4대 모두 전환
+$LOCK_THEME  = 'christmas'
+$NY_YEAR     = '2027 정미년'
+$NY_GREETING = '새해 복 많이 받으세요'
+$NY_SUB      = '원하시는 모든 일 이루시고 건강한 한 해 되시길 바랍니다'
+
 # 화면
 $OPACITY    = 1.0            # 작은 타이머 투명도: 1.0 = 불투명
 $TXT_END    = '타석이용 종료하기'   # 이용 중 종료 버튼 글자
-$LOCK_SNOW  = $true          # 잠금 화면 눈
+$LOCK_SNOW  = $true          # 잠금 화면 눈 (새해 테마는 매화 꽃잎)
 $SANTA_SEC  = 45             # 산타 지나가는 간격(초), 0 = 끔
 
 # 자동 클릭
