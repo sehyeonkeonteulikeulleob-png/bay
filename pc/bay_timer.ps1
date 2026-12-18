@@ -37,6 +37,7 @@ $AUTO_TOL   = 60               # 버튼 색 비교 허용치 — 화면이 맞�
 $START_DELAY = 0.7            # 체크인을 알아챈 뒤 첫 버튼을 누르기까지 기다리는 시간 (초)
 $CLICK_MODE = 1               # 누르는 방식: 1 = 실제 마우스와 같은 방식(SendInput), 2 = 예전 방식 — 안 되면 바꿔 보기
 $AUTO_CHECK_COLOR = $true    # 버튼 색을 확인하고 누를지 ($false 면 색 확인 없이 기록한 자리를 순서대로 누름)
+$HIDE_CURSOR = 'auto'         # 마우스 커서: 'auto' = 자동 클릭하는 동안만 숨김 / 'always' = 항상 숨김(터치 전용) / 'never' = 안 숨김
 $AUTO_LOG   = $true          # 자동 클릭 기록을 '자동클릭_로그.txt' 에 남김 (안 눌릴 때 원인 확인용)
 
 $VOICE      = $true          # 종료 예고·종료 음성 안내 ($false 로 끄기 / 한국어 음성이 없는 PC에서는 자동으로 꺼짐)
@@ -504,6 +505,22 @@ public static class BayNative {
   }
   // 마우스를 화면 구석으로 치워 둠 (버튼 위에 마우스가 있으면 버튼 색이 바뀌어 확인이 안 됨)
   public static void ParkCursor() { MoveAbs(3, 3); SetCursorPos(3, 3); }
+  // 마우스 커서 숨기기/되살리기 (자동 클릭 때 커서가 왔다갔다 보이지 않게)
+  [DllImport("user32.dll")] static extern IntPtr CreateCursor(IntPtr hInst, int x, int y, int w, int h, byte[] andMask, byte[] xorMask);
+  [DllImport("user32.dll")] static extern bool SetSystemCursor(IntPtr hcur, uint id);
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint act, uint p1, IntPtr p2, uint ini);
+  static readonly uint[] CursorIds = { 32512, 32513, 32514, 32515, 32516, 32640, 32641, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651 };
+  public static bool CursorHidden = false;
+  public static void HideCursor() {
+    if (CursorHidden) return;
+    foreach (uint id in CursorIds) {
+      byte[] andMask = new byte[128], xorMask = new byte[128];
+      for (int i = 0; i < 128; i++) andMask[i] = 0xFF;
+      SetSystemCursor(CreateCursor(IntPtr.Zero, 0, 0, 32, 32, andMask, xorMask), id);
+    }
+    CursorHidden = true;
+  }
+  public static void ShowCursor() { SystemParametersInfo(0x57, 0, IntPtr.Zero, 0); CursorHidden = false; }
   public static void ClickInput(int x, int y) {
     MoveAbs(x + 4, y + 4); System.Threading.Thread.Sleep(120);
     MoveAbs(x, y); System.Threading.Thread.Sleep(120);
@@ -521,6 +538,14 @@ public static class BayNative {
 "@
 
 try { $null = [BayNative]::SetProcessDPIAware() } catch {}
+function Update-Cursor {   # 지금 상황에 맞게 커서 숨김/보임
+  try {
+    $hide = ($HIDE_CURSOR -eq 'always' -and -not $script:calOpen -and -not $script:staffUntil) -or ($HIDE_CURSOR -ne 'never' -and $script:auto)
+    if ($hide -and -not [BayNative]::CursorHidden) { [BayNative]::HideCursor() }
+    elseif (-not $hide -and [BayNative]::CursorHidden) { [BayNative]::ShowCursor() }
+  } catch {}
+}
+try { [BayNative]::ShowCursor() } catch {}   # 예전에 비정상 종료로 숨은 채 남았으면 되살림
 $script:isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)   # 화면 배율(125% 등)에서도 좌표가 맞게
 function Px([double]$n) { [int][math]::Round($n * $SCALE) }
 function Rgb([string]$hex) { [System.Drawing.ColorTranslator]::FromHtml($hex) }
@@ -707,6 +732,7 @@ function Stop-Auto {
   if ($script:auto -and $script:auto.kind -eq 'end') { $script:ending = $false }
   $script:auto = $null
   if (-not $form.Visible) { $form.Show() }
+  Update-Cursor
 }
 function Start-Auto([string]$kind, [double]$delaySec, [double]$waitSec = 5) {
   $pts = Read-AutoPoints $kind
@@ -716,6 +742,7 @@ function Start-Auto([string]$kind, [double]$delaySec, [double]$waitSec = 5) {
   Write-AutoLog ("--- 자동 {0} 시작 (버튼 {1}개, 관리자 권한: {2})" -f $autoName[$kind], $pts.Count, $script:isAdmin)
   $script:auto = @{ kind = $kind; nocolor = ($kind -eq 'boot' -and -not $BOOT_CHECK_COLOR); pts = $pts; i = 0; tries = 0; parked = $false; next = $t.AddSeconds($delaySec); deadline = $t.AddSeconds($delaySec + $waitSec) }
   $autoTimer.Start()
+  Update-Cursor
 }
 $autoTimer.add_Tick({
   try {
@@ -892,6 +919,7 @@ $timer.Interval = 1000
 $timer.add_Tick({
   try {
     if (-not $script:pinOpen -and -not $script:calOpen -and -not $menu.Visible) { $form.KeepOnTop() }   # 다른 프로그램이 위로 와도 다시 맨 위로
+    Update-Cursor
     $now = [DateTime]::UtcNow
     if ($script:staffUntil -and $now -gt $script:staffUntil) { $script:staffUntil = $null }
     $staff = [bool]$script:staffUntil
@@ -975,7 +1003,7 @@ $form.add_Shown({
     if ($BOOT_CHECK_COLOR) { Start-Auto 'boot' 3 $BOOT_WAIT } else { Start-Auto 'boot' $BOOT_DELAY 10 }
   }
 })
-$form.add_FormClosed({ $timer.Stop(); $shared.stop = $true; if ($speaker) { $speaker.Dispose() } })
+$form.add_FormClosed({ try { [BayNative]::ShowCursor() } catch {}; $timer.Stop(); $shared.stop = $true; if ($speaker) { $speaker.Dispose() } })
 [System.Windows.Forms.Application]::EnableVisualStyles()
 [System.Windows.Forms.Application]::Run($form)
 exit $script:exitCode

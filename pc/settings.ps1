@@ -9,7 +9,7 @@ $STAFF_UNLOCK_MIN  = 30      # 직원이 잠금을 풀면 몇 분 동안 풀어 
 
 # 화면
 $OPACITY    = 1.0            # 작은 타이머 투명도: 1.0 = 불투명
-$TXT_END    = '타석 종료'   # 이용 중 종료 버튼 글자
+$TXT_END    = '타석이용 종료하기'   # 이용 중 종료 버튼 글자
 $LOCK_SNOW  = $true          # 잠금 화면 눈
 $SANTA_SEC  = 45             # 산타 지나가는 간격(초), 0 = 끔
 
@@ -19,6 +19,7 @@ $AUTO_WAIT        = 0.8      # 버튼 사이 (초)
 $AUTO_RECHECK     = 1.2      # 누른 뒤 화면 바뀌었는지 확인까지 (초) — 한 번 더 누르면 늘리기
 $AUTO_TOL         = 60       # 색 비교 허용치
 $BOOT_CHECK_COLOR = $true    # 처음 켜기 Skip: 버튼이 뜰 때까지 기다렸다 누름
+$HIDE_CURSOR      = 'auto'   # 마우스 커서: 'auto' = 자동 클릭 동안만 숨김 / 'always' = 항상 숨김 / 'never' = 안 숨김
 
 # 서버
 $POLL_SEC   = 10             # 서버 확인 주기 (초)
