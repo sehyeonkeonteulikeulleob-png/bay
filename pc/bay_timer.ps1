@@ -1,4 +1,4 @@
-﻿param([int]$Bay = 1, [switch]$TestOnce, [switch]$NoBoot)
+param([int]$Bay = 1, [switch]$TestOnce, [switch]$NoBoot)
 
 # ==================== 기본 설정 ====================
 # ※ 실제 운영 값은 온라인 'settings.ps1' 에서 바꿉니다 (모든 타석 PC에 자동 적용).
@@ -33,6 +33,7 @@ $AUTO_BOOT  = $true          # 타이머가 켜질 때 한 번, 골프 프로그
 $BOOT_CHECK_COLOR = $true    # 처음 켜기 버튼 색 확인 ($false = 색 확인 없이 정해진 시간에 누름 — 영상 위의 Skip 은 색이 계속 바뀌어서)
 $BOOT_DELAY = 30             # (색 확인 안 할 때) 타이머가 켜지고 몇 초 뒤에 누를지 — 골프 프로그램이 Skip 화면까지 뜨는 시간에 맞추기
 $BOOT_WAIT  = 180            # (색 확인 할 때) 그 버튼이 나타나기를 최대 몇 초 기다릴지
+$BOOT_SETTLE = 1.0           # (색 확인 할 때) Skip 이 보인 뒤 이 시간(초) 동안 계속 떠 있으면 누름 — 막 뜬 순간 눌러서 씹히는 것 방지
 $AUTO_MAX   = 8              # 한 번에 기록할 수 있는 버튼 수
 $AUTO_RETRY = 3              # 한 버튼을 최대 몇 번까지 다시 누를지 (눌렀는데 화면이 그대로면 다시 누름)
 $AUTO_RECHECK = 1.2          # 누른 뒤 화면이 바뀌었는지 확인하기까지 기다리는 시간 (초)
@@ -991,7 +992,7 @@ function Start-Auto([string]$kind, [double]$delaySec, [double]$waitSec = 5) {
   if ($script:auto) { Stop-Auto }
   $t = [DateTime]::UtcNow
   Write-AutoLog ("--- 자동 {0} 시작 (버튼 {1}개, 관리자 권한: {2})" -f $autoName[$kind], $pts.Count, $script:isAdmin)
-  $script:auto = @{ kind = $kind; nocolor = ($kind -eq 'boot' -and -not $BOOT_CHECK_COLOR); pts = $pts; i = 0; tries = 0; parked = $false; next = $t.AddSeconds($delaySec); deadline = $t.AddSeconds($delaySec + $waitSec) }
+  $script:auto = @{ kind = $kind; nocolor = ($kind -eq 'boot' -and -not $BOOT_CHECK_COLOR); pts = $pts; i = 0; tries = 0; parked = $false; seen = $null; next = $t.AddSeconds($delaySec); deadline = $t.AddSeconds($delaySec + $waitSec) }
   $autoTimer.Start()
   Update-Cursor
 }
@@ -1037,6 +1038,11 @@ $autoTimer.add_Tick({
         $a.tries = $a.tries + 1; $a.next = [DateTime]::UtcNow.AddSeconds($AUTO_RECHECK)
       } else { Write-AutoLog ("{0}번째 버튼: {1}번 눌러도 화면이 안 바뀜 → 멈춤 (클릭이 프로그램에 안 들어가는 중)" -f ($a.i + 1), $a.tries); Stop-Auto }
       return
+    }
+    if (-not $here) { $a.seen = $null }
+    if ($here -and $a.kind -eq 'boot' -and -not $a.nocolor -and $BOOT_SETTLE -gt 0) {   # 처음 켜기: Skip 이 잠깐 계속 떠 있는지 보고 누름
+      if (-not $a.seen) { $a.seen = $now; Write-AutoLog ("Skip 보임 → {0}초 확인 후 누름" -f $BOOT_SETTLE); return }
+      if (($now - $a.seen).TotalSeconds -lt $BOOT_SETTLE) { return }
     }
     if ($here) {
       Write-AutoLog ("{0}번째 버튼 ({1},{2}) 누름" -f ($a.i + 1), $p[0], $p[1])
