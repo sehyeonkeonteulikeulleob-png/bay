@@ -12,7 +12,7 @@ $LOCK_WHEN_OFFLINE = $false  # 인터넷이 끊겼을 때도 잠글지 ($false =
 $STAFF_PIN         = '0000'  # 직원 비밀번호 — 잠금 화면 오른쪽 아래 [직원] 또는 타이머 닫기 때 사용. 꼭 바꾸세요
 $STAFF_UNLOCK_MIN  = 30      # 직원이 잠금을 풀면 몇 분 동안 풀어 둘지
 $LOCK_SNOW         = $true   # 잠금 화면에 눈 내리는 효과 (PC가 버벅이면 $false)
-$LOCK_THEME        = 'christmas'   # 잠금 화면 테마: 'christmas' / 'newyear'
+$LOCK_THEME        = 'newyear'   # 잠금 화면 테마: 'christmas' / 'newyear'
 $NY_YEAR           = '2027 정미년'
 $NY_GREETING       = '새해 복 많이 받으세요'   # '복' 글자는 붉게 크게
 $NY_SUB            = '원하시는 모든 일 이루시고 건강한 한 해 되시길 바랍니다'
