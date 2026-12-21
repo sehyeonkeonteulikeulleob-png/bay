@@ -8,7 +8,7 @@ $STAFF_PIN         = '0000'  # 직원 비밀번호 — ※ 이 파일은 주소�
 $STAFF_UNLOCK_MIN  = 30      # 직원이 잠금을 풀면 몇 분 동안 풀어 둘지
 
 # 잠금 화면 테마 — 'christmas' 또는 'newyear' 로 바꾸면 4대 모두 전환
-$LOCK_THEME  = 'christmas'
+$LOCK_THEME  = 'newyear'
 $NY_YEAR     = '2027 정미년'
 $NY_GREETING = '새해 복 많이 받으세요'
 $NY_SUB      = '원하시는 모든 일 이루시고 건강한 한 해 되시길 바랍니다'
