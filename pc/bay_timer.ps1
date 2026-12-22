@@ -36,7 +36,8 @@ $BOOT_WAIT  = 180            # (색 확인 할 때) 그 버튼이 나타나기�
 $BOOT_SETTLE = 1.0           # (색 확인 할 때) Skip 이 보인 뒤 이 시간(초) 동안 계속 떠 있으면 누름 — 막 뜬 순간 눌러서 씹히는 것 방지
 $AUTO_MAX   = 8              # 한 번에 기록할 수 있는 버튼 수
 $AUTO_RETRY = 3              # 한 버튼을 최대 몇 번까지 다시 누를지 (눌렀는데 화면이 그대로면 다시 누름)
-$AUTO_RECHECK = 1.2          # 누른 뒤 화면이 바뀌었는지 확인하기까지 기다리는 시간 (초)
+$AUTO_RECHECK = 1.2          # 누른 뒤 화면이 그대로면 이 시간(초) 뒤에 다시 누름 — 다음 버튼이 먼저 뜨면 기다리지 않고 바로 넘어감
+$AUTO_SETTLE = 0.25          # 시작·종료 버튼: 버튼이 보인 뒤 이 시간(초) 있다가 누름 (막 뜬 순간 씹힘 방지)
 $AUTO_WAIT  = 0.8            # 버튼 사이 기다리는 시간 (초) — 화면이 늦게 바뀌면 늘리기
 $AUTO_TOL   = 60               # 버튼 색 비교 허용치 — 화면이 맞는데 안 눌리면 늘리기
 $START_DELAY = 0.7            # 체크인을 알아챈 뒤 첫 버튼을 누르기까지 기다리는 시간 (초)
@@ -1029,7 +1030,7 @@ function Start-Auto([string]$kind, [double]$delaySec, [double]$waitSec = 5) {
   if ($script:auto) { Stop-Auto }
   $t = [DateTime]::UtcNow
   Write-AutoLog ("--- 자동 {0} 시작 (버튼 {1}개, 관리자 권한: {2})" -f $autoName[$kind], $pts.Count, $script:isAdmin)
-  $script:auto = @{ kind = $kind; nocolor = ($kind -eq 'boot' -and -not $BOOT_CHECK_COLOR); pts = $pts; i = 0; tries = 0; parked = $false; seen = $null; next = $t.AddSeconds($delaySec); deadline = $t.AddSeconds($delaySec + $waitSec) }
+  $script:auto = @{ kind = $kind; nocolor = ($kind -eq 'boot' -and -not $BOOT_CHECK_COLOR); pts = $pts; i = 0; tries = 0; parked = $false; seen = $null; recheckAt = $t; next = $t.AddSeconds($delaySec); deadline = $t.AddSeconds($delaySec + $waitSec) }
   $autoTimer.Start()
   Update-Cursor
 }
@@ -1059,32 +1060,39 @@ $autoTimer.add_Tick({
       return
     }
     if ($a.tries -gt 0) {
-      # 방금 누른 버튼 확인: 다음 버튼이 이미 보이거나 화면이 바뀌었으면 성공 → 다음 단계
+      # 방금 누른 버튼 확인: 다음 버튼이 뜨면 바로 성공 → 다음 단계 (0.25초마다 확인)
+      #                   다음 버튼이 안 뜨면 $AUTO_RECHECK 초 뒤에 판단: 화면이 바뀌었으면 성공, 그대로면 다시 누름
       $nextShown = $false
       if ($a.i + 1 -lt $a.pts.Count) { $q = $a.pts[$a.i + 1]; $nextShown = Test-Color ([BayNative]::ScreenPixel($q[0], $q[1])) $q[2] }
-      if ($nextShown -or -not $here) {
-        Write-AutoLog ("{0}번째 버튼: 성공 ({1}번 누름)" -f ($a.i + 1), $a.tries)
+      $due = $now -ge $a.recheckAt
+      if ($nextShown -or ($due -and -not $here)) {
+        Write-AutoLog ("{0}번째 버튼: 성공 ({1}번 누름{2})" -f ($a.i + 1), $a.tries, $(if ($nextShown) { ', 다음 버튼 바로 확인' } else { '' }))
         [BayNative]::ParkCursor()
-        $a.i = $a.i + 1; $a.tries = 0
+        $a.i = $a.i + 1; $a.tries = 0; $a.seen = $null
         if ($a.i -ge $a.pts.Count) { Stop-Auto; return }
-        $a.next = if ($nextShown) { $now.AddSeconds(0.5) } else { $now.AddSeconds($AUTO_WAIT) }
+        $a.next = if ($nextShown) { $now } else { $now.AddSeconds($AUTO_WAIT) }
         $a.deadline = $a.next.AddSeconds(8)
+      } elseif (-not $due) {
+        $a.next = $now.AddMilliseconds(250)   # 아직 판단 전 — 다음 버튼이 뜨는지 계속 봄
       } elseif ($a.tries -lt $AUTO_RETRY) {
         Write-AutoLog ("{0}번째 버튼: 화면 그대로 → 다시 누름" -f ($a.i + 1))
         Click-Point $p[0] $p[1]   # 화면이 그대로 → 씹힘, 다시 누름
-        $a.tries = $a.tries + 1; $a.next = [DateTime]::UtcNow.AddSeconds($AUTO_RECHECK)
+        $a.tries = $a.tries + 1; $t2 = [DateTime]::UtcNow; $a.recheckAt = $t2.AddSeconds($AUTO_RECHECK); $a.next = $t2.AddMilliseconds(250); $a.deadline = $a.recheckAt.AddSeconds(8)
       } else { Write-AutoLog ("{0}번째 버튼: {1}번 눌러도 화면이 안 바뀜 → 멈춤 (클릭이 프로그램에 안 들어가는 중)" -f ($a.i + 1), $a.tries); Stop-Auto }
       return
     }
     if (-not $here) { $a.seen = $null }
-    if ($here -and $a.kind -eq 'boot' -and -not $a.nocolor -and $BOOT_SETTLE -gt 0) {   # 처음 켜기: Skip 이 잠깐 계속 떠 있는지 보고 누름
-      if (-not $a.seen) { $a.seen = $now; Write-AutoLog ("Skip 보임 → {0}초 확인 후 누름" -f $BOOT_SETTLE); return }
-      if (($now - $a.seen).TotalSeconds -lt $BOOT_SETTLE) { return }
+    $settle = if ($a.kind -eq 'boot') { $BOOT_SETTLE } else { $AUTO_SETTLE }
+    if ($here -and -not $a.nocolor -and $settle -gt 0) {   # 버튼이 막 뜬 순간 누르면 씹히므로 잠깐 계속 떠 있는지 보고 누름
+      if (-not $a.seen) { $a.seen = $now; if ($a.kind -eq 'boot') { Write-AutoLog ("Skip 보임 → {0}초 확인 후 누름" -f $settle) }; return }
+      if (($now - $a.seen).TotalSeconds -lt $settle) { return }
     }
     if ($here) {
       Write-AutoLog ("{0}번째 버튼 ({1},{2}) 누름" -f ($a.i + 1), $p[0], $p[1])
       Click-Point $p[0] $p[1]
-      $a.tries = 1; $a.next = [DateTime]::UtcNow.AddSeconds($AUTO_RECHECK); $a.deadline = $a.next.AddSeconds(8)
+      $t2 = [DateTime]::UtcNow
+      $a.tries = 1; $a.recheckAt = $t2.AddSeconds($AUTO_RECHECK); $a.deadline = $a.recheckAt.AddSeconds(8)
+      $a.next = if ($a.kind -eq 'boot') { $a.recheckAt } else { $t2.AddMilliseconds(250) }   # 처음 켜기(Skip)는 영상 때문에 예전처럼 다 기다렸다 판단
     }
   } catch { Write-AutoLog "자동 클릭 오류: $($_.Exception.Message)"; Stop-Auto }
 })
