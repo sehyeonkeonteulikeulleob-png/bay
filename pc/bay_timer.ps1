@@ -12,7 +12,7 @@ $LOCK_WHEN_OFFLINE = $false  # 인터넷이 끊겼을 때도 잠글지 ($false =
 $STAFF_PIN         = '0000'  # 직원 비밀번호 — 잠금 화면 오른쪽 아래 [직원] 또는 타이머 닫기 때 사용. 꼭 바꾸세요
 $STAFF_UNLOCK_MIN  = 30      # 직원이 잠금을 풀면 몇 분 동안 풀어 둘지
 $LOCK_SNOW         = $true   # 잠금 화면에 눈 내리는 효과 (PC가 버벅이면 $false)
-$LOCK_THEME        = 'newyear'   # 잠금 화면 테마: 'christmas' / 'newyear'
+$LOCK_THEME        = 'christmas'   # 잠금 화면 테마: 'christmas' / 'newyear'
 $NY_YEAR           = '2027 정미년'
 $NY_GREETING       = '새해 복 많이 받으세요'   # '복' 글자는 붉게 크게
 $NY_SUB            = '원하시는 모든 일 이루시고 건강한 한 해 되시길 바랍니다'
@@ -450,6 +450,7 @@ public class BayLockPanel : Panel {
 
   // ===================== 새해 테마 (정미년: 한지 배경 · 겹산 · 붉은 해 · 소나무 · 붉은 양 · 복주머니 · 매화 꽃잎) =====================
   public string Season = "christmas";      // "christmas" / "newyear"
+  public int SunStyle = 1;                 // 새해 해 모양: 1 = 금빛 해돋이 / 2 = 노을빛만 / 0 = 붉은 원
   public string YearText = "2027 정미년";
   public string Greeting = "새해 복 많이 받으세요";
   public string GreetingSub = "원하시는 모든 일 이루시고 건강한 한 해 되시길 바랍니다";
@@ -496,7 +497,7 @@ public class BayLockPanel : Panel {
   }
 
   void BuildNewYearBg(int W, int H, float s) {
-    string key = W + "x" + H;
+    string key = W + "x" + H + "s" + SunStyle;
     if (nyBg != null && nyKey == key) return;
     if (nyBg != null) nyBg.Dispose();
     nyBg = new Bitmap(Math.Max(1, W), Math.Max(1, H)); nyKey = key;
@@ -508,10 +509,46 @@ public class BayLockPanel : Panel {
         float x = (float)r.NextDouble() * W, y = (float)r.NextDouble() * H, w2 = (2 + (float)r.NextDouble() * 10) * s;
         g.FillEllipse(b, x, y, w2, w2 * 0.35f);
       }
-      // 붉은 해
+      // 해 — SunStyle: 1 = 금빛 해돋이(산 뒤에서 떠오름 + 빛살 + 구름띠) / 2 = 해 없이 노을빛만 / 0 = 예전 붉은 원
       float sx = 0.79f * W, sy = H - 470 * s, sr = 150 * s;
-      for (int k = 5; k >= 1; k--) using (SolidBrush b = new SolidBrush(Color.FromArgb(14, 230, 90, 50))) g.FillEllipse(b, sx - sr - k * 22 * s, sy - sr - k * 22 * s, (sr + k * 22 * s) * 2, (sr + k * 22 * s) * 2);
-      using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(sx - sr, sy - sr, sr * 2, sr * 2), Color.FromArgb(232, 92, 58), Color.FromArgb(200, 52, 38), 90f)) g.FillEllipse(b, sx - sr, sy - sr, sr * 2, sr * 2);
+      if (SunStyle == 0) {
+        for (int k = 5; k >= 1; k--) using (SolidBrush b = new SolidBrush(Color.FromArgb(14, 230, 90, 50))) g.FillEllipse(b, sx - sr - k * 22 * s, sy - sr - k * 22 * s, (sr + k * 22 * s) * 2, (sr + k * 22 * s) * 2);
+        using (LinearGradientBrush b = new LinearGradientBrush(new RectangleF(sx - sr, sy - sr, sr * 2, sr * 2), Color.FromArgb(232, 92, 58), Color.FromArgb(200, 52, 38), 90f)) g.FillEllipse(b, sx - sr, sy - sr, sr * 2, sr * 2);
+      } else {
+        sy = H - 445 * s; sr = 125 * s;
+        using (GraphicsPath gp = new GraphicsPath()) {                              // 노을 번짐
+          gp.AddEllipse(sx - 620 * s, sy - 420 * s, 1240 * s, 840 * s);
+          using (PathGradientBrush pb = new PathGradientBrush(gp)) {
+            pb.CenterPoint = new PointF(sx, sy);
+            pb.CenterColor = SunStyle == 2 ? Color.FromArgb(150, 250, 190, 120) : Color.FromArgb(120, 252, 206, 130);
+            pb.SurroundColors = new Color[] { Color.FromArgb(0, 250, 230, 190) };
+            g.FillPath(pb, gp);
+          }
+        }
+        if (SunStyle == 1) {
+          for (int k = 4; k >= 1; k--) using (SolidBrush b = new SolidBrush(Color.FromArgb(18, 250, 190, 90))) g.FillEllipse(b, sx - sr - k * 16 * s, sy - sr - k * 16 * s, (sr + k * 16 * s) * 2, (sr + k * 16 * s) * 2);
+          using (GraphicsPath gp = new GraphicsPath()) {                            // 금빛 해 (가운데 밝은 금색 → 가장자리 주황)
+            gp.AddEllipse(sx - sr, sy - sr, sr * 2, sr * 2);
+            using (PathGradientBrush pb = new PathGradientBrush(gp)) {
+              pb.CenterPoint = new PointF(sx - sr * 0.2f, sy - sr * 0.3f);
+              pb.CenterColor = Color.FromArgb(255, 252, 230, 150);
+              pb.SurroundColors = new Color[] { Color.FromArgb(255, 238, 150, 64) };
+              g.FillPath(pb, gp);
+            }
+          }
+          using (Pen p = new Pen(Color.FromArgb(150, 214, 150, 60), 3 * s)) g.DrawEllipse(p, sx - sr, sy - sr, sr * 2, sr * 2);
+          // 해를 가로지르는 가는 구름띠 (전통 문양 느낌)
+          float[,] band = { { -1.7f, -0.38f, 2.5f }, { -0.5f, 0.02f, 2.4f } };
+          for (int i = 0; i < 2; i++) {
+            float bx = sx + band[i, 0] * sr, by = sy + band[i, 1] * sr, bw = band[i, 2] * sr, bh = 20 * s;
+            using (GraphicsPath bp = Round(new RectangleF(bx, by, bw, bh), bh / 2)) {
+              using (SolidBrush b = new SolidBrush(Color.FromArgb(240, 252, 248, 238))) g.FillPath(b, bp);
+              using (Pen p = new Pen(Color.FromArgb(200, 112, 150, 140), 2.5f * s)) g.DrawPath(p, bp);
+            }
+            using (Pen p = new Pen(Color.FromArgb(200, 112, 150, 140), 2.5f * s)) g.DrawArc(p, bx + bw - bh * 0.2f, by - bh * 0.3f, bh * 1.3f, bh * 1.3f, 150, 260);
+          }
+        }
+      }
       Cloud(g, 0.60f * W, H - 560 * s, 1.0f * s, 235);
       // 겹산 (먼 산 → 가까운 산)
       Color[] mc = { Color.FromArgb(188, 208, 195), Color.FromArgb(140, 176, 160), Color.FromArgb(92, 138, 124), Color.FromArgb(52, 98, 88) };
